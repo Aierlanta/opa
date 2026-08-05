@@ -6,6 +6,7 @@ package topdown
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/open-policy-agent/opa/v1/ast"
@@ -187,4 +188,91 @@ func containsInternalTemplateString(x any) bool {
 		return false
 	})
 	return found
+}
+
+// TestPartialEvalTemplateStringReuseFurtherPE mirrors PartialResult reuse:
+// residual queries containing reconstructed $"..." must recompile and PE again
+// without leaking internal.template_string.
+func TestPartialEvalTemplateStringReuseFurtherPE(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	compiler := ast.MustCompileModules(map[string]string{
+		"test.rego": `package test
+p := $"a {input.x} b {input.y}"
+`,
+	})
+	store := inmem.New()
+	txn, err := store.NewTransaction(ctx, storage.TransactionParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Abort(ctx, txn)
+
+	qc := compiler.QueryCompiler()
+	compiled, err := qc.Compile(ast.MustParseBody("data.test.p = x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	q1 := NewQuery(compiled).
+		WithCompiler(compiler).
+		WithQueryCompiler(qc).
+		WithStore(store).
+		WithTransaction(txn).
+		WithUnknowns([]*ast.Term{ast.MustParseTerm("input")})
+	q1.genvarprefix = "x"
+
+	partials, _, err := q1.PartialRun(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(partials) != 1 {
+		t.Fatalf("expected 1 query, got %d: %v", len(partials), partials)
+	}
+	if containsInternalTemplateString(partials[0]) {
+		t.Fatalf("first PE leaked internal.template_string: %v", partials[0])
+	}
+
+	// Recompile residual query source (same path as feeding Partial() output
+	// back into another Rego for further PE / PartialResult reuse).
+	fresh := ast.NewCompiler()
+	fresh.Compile(map[string]*ast.Module{})
+	if fresh.Failed() {
+		t.Fatal(fresh.Errors)
+	}
+	qc2 := fresh.QueryCompiler()
+	recompiled, err := qc2.Compile(ast.MustParseBody(partials[0].String()))
+	if err != nil {
+		t.Fatalf("recompile residual template-string query: %v", err)
+	}
+
+	txn2, err := store.NewTransaction(ctx, storage.TransactionParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Abort(ctx, txn2)
+
+	q2 := NewQuery(recompiled).
+		WithCompiler(fresh).
+		WithQueryCompiler(qc2).
+		WithStore(store).
+		WithTransaction(txn2).
+		WithUnknowns([]*ast.Term{ast.MustParseTerm("input.y")}).
+		WithInput(ast.MustParseTerm(`{"x": "X"}`))
+	q2.genvarprefix = "x"
+
+	partials2, _, err := q2.PartialRun(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(partials2) != 1 {
+		t.Fatalf("expected 1 residual after reuse PE, got %d: %v", len(partials2), partials2)
+	}
+	if containsInternalTemplateString(partials2[0]) {
+		t.Fatalf("second PE leaked internal.template_string: %v", partials2[0])
+	}
+	if !strings.Contains(partials2[0].String(), "input.y") {
+		t.Fatalf("expected input.y to remain residual, got %v", partials2[0])
+	}
 }
