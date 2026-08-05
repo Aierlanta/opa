@@ -30,6 +30,9 @@ func (v Vars) WithoutWildcards() Vars {
 type Result struct {
 	Expressions []*ExpressionValue `json:"expressions"`
 	Bindings    Vars               `json:"bindings,omitempty"`
+	// Profile holds opt-in rule evaluation statistics. It is nil unless
+	// profiling is enabled and OPA is built with the "profile" build tag.
+	Profile *EvalProfile `json:"profile,omitempty"`
 }
 
 func newResult() Result {
