@@ -126,9 +126,13 @@ type EvalContext struct {
 	baseCache                   topdown.BaseCache
 	tracing                     tracing.Options
 	externalCancel              topdown.Cancel // Note(philip): If non-nil, the cancellation is handled outside of this package.
+<<<<<<< HEAD
 	requestMetadata             map[string]any
 	responseMetadata            map[string]any
 	evaluated                   *topdown.EvaluatedRuleTracker
+=======
+	ruleProfile                 bool
+>>>>>>> cdc2c30365 (rego: add opt-in rule evaluation profiling)
 }
 
 func (e *EvalContext) RawInput() *any {
@@ -486,6 +490,7 @@ func (pq preparedQuery) newEvalContext(ctx context.Context, options []EvalOption
 		capabilities:             pq.r.capabilities,
 		strictBuiltinErrors:      pq.r.strictBuiltinErrors,
 		tracing:                  pq.r.distributedTracingOpts,
+		ruleProfile:              pq.r.ruleProfile,
 	}
 
 	for _, o := range options {
@@ -706,7 +711,11 @@ type Rego struct {
 	compilerHook                func(*ast.Compiler)
 	evalMode                    *ast.CompilerEvalMode
 	filter                      filter.LoaderFilter
+<<<<<<< HEAD
 	evaluated                   *topdown.EvaluatedRuleTracker
+=======
+	ruleProfile                 bool
+>>>>>>> cdc2c30365 (rego: add opt-in rule evaluation profiling)
 }
 
 func (r *Rego) RegoVersion() ast.RegoVersion {
@@ -1522,6 +1531,7 @@ func (r *Rego) Eval(ctx context.Context) (ResultSet, error) {
 		EvalInterQueryBuiltinValueCache(r.interQueryBuiltinValueCache),
 		EvalSeed(r.seed),
 	}
+	evalArgs = withRuleProfileEvalOption(evalArgs, r.ruleProfile)
 
 	if r.ndBuiltinCache != nil {
 		evalArgs = append(evalArgs, EvalNDBuiltinCache(r.ndBuiltinCache))
@@ -2360,6 +2370,8 @@ func (r *Rego) eval(ctx context.Context, ectx *EvalContext) (ResultSet, error) {
 		q = q.WithNDBuiltinCache(ectx.ndBuiltinCache)
 	}
 
+	profile := setupRuleProfile(ectx)
+
 	for i := range ectx.queryTracers {
 		q = q.WithQueryTracer(ectx.queryTracers[i])
 	}
@@ -2408,7 +2420,7 @@ func (r *Rego) eval(ctx context.Context, ectx *EvalContext) (ResultSet, error) {
 		return nil, nil
 	}
 
-	return rs, nil
+	return attachEvalProfile(rs, profile), nil
 }
 
 func (r *Rego) evalWasm(ctx context.Context, ectx *EvalContext) (ResultSet, error) {
