@@ -354,7 +354,7 @@ func reconstructTermsDeep(term *Term) *Term {
 			cpy.Add(reconstructTermsDeep(x))
 		})
 		return NewTerm(cpy).SetLocation(term.Loc())
-	case *object:
+	case Object:
 		cpy, _ := v.Map(func(k, val *Term) (*Term, *Term, error) {
 			return reconstructTermsDeep(k), reconstructTermsDeep(val), nil
 		})
