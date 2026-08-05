@@ -510,11 +510,16 @@ func (q *Query) PartialRun(ctx context.Context) (partials []ast.Body, support []
 			body = applyCopyPropagation(p, e.instr, body)
 		}
 
+		body = ast.ReconstructTemplateStringsInBody(body)
+
 		partials = append(partials, body)
 		return nil
 	})
 
 	support = e.saveSupport.List()
+	for _, module := range support {
+		ast.ReconstructTemplateStrings(module)
+	}
 
 	if len(e.builtinErrors.errs) > 0 {
 		if q.strictBuiltinErrors {
