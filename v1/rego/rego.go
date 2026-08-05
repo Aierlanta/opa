@@ -129,6 +129,8 @@ type EvalContext struct {
 	requestMetadata             map[string]any
 	responseMetadata            map[string]any
 	evaluated                   *topdown.EvaluatedRuleTracker
+	ruleProfileEnabled          bool
+	ruleProfiler                topdown.QueryTracer
 }
 
 func (e *EvalContext) RawInput() *any {
@@ -486,6 +488,7 @@ func (pq preparedQuery) newEvalContext(ctx context.Context, options []EvalOption
 		capabilities:             pq.r.capabilities,
 		strictBuiltinErrors:      pq.r.strictBuiltinErrors,
 		tracing:                  pq.r.distributedTracingOpts,
+		ruleProfileEnabled:       pq.r.ruleProfile,
 	}
 
 	for _, o := range options {
@@ -707,6 +710,7 @@ type Rego struct {
 	evalMode                    *ast.CompilerEvalMode
 	filter                      filter.LoaderFilter
 	evaluated                   *topdown.EvaluatedRuleTracker
+	ruleProfile                 bool
 }
 
 func (r *Rego) RegoVersion() ast.RegoVersion {
@@ -1522,6 +1526,7 @@ func (r *Rego) Eval(ctx context.Context) (ResultSet, error) {
 		EvalInterQueryBuiltinValueCache(r.interQueryBuiltinValueCache),
 		EvalSeed(r.seed),
 	}
+	evalArgs = appendRuleProfileEvalOpt(evalArgs, r)
 
 	if r.ndBuiltinCache != nil {
 		evalArgs = append(evalArgs, EvalNDBuiltinCache(r.ndBuiltinCache))
@@ -2376,6 +2381,8 @@ func (r *Rego) eval(ctx context.Context, ectx *EvalContext) (ResultSet, error) {
 		q = q.WithResolver(ectx.resolvers[i].ref, ectx.resolvers[i].r)
 	}
 
+	q = installRuleProfiler(q, ectx)
+
 	// Cancel query if context is cancelled or deadline is reached.
 	if ectx.externalCancel == nil {
 		// Create a one-off goroutine to handle cancellation for this query.
@@ -2403,6 +2410,8 @@ func (r *Rego) eval(ctx context.Context, ectx *EvalContext) (ResultSet, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	rs = attachEvalProfiles(rs, ectx)
 
 	if len(rs) == 0 {
 		return nil, nil
