@@ -129,6 +129,7 @@ type EvalContext struct {
 	requestMetadata             map[string]any
 	responseMetadata            map[string]any
 	evaluated                   *topdown.EvaluatedRuleTracker
+	ruleProfile                 bool
 }
 
 func (e *EvalContext) RawInput() *any {
@@ -486,6 +487,7 @@ func (pq preparedQuery) newEvalContext(ctx context.Context, options []EvalOption
 		capabilities:             pq.r.capabilities,
 		strictBuiltinErrors:      pq.r.strictBuiltinErrors,
 		tracing:                  pq.r.distributedTracingOpts,
+		ruleProfile:              pq.r.ruleProfile,
 	}
 
 	for _, o := range options {
@@ -707,6 +709,7 @@ type Rego struct {
 	evalMode                    *ast.CompilerEvalMode
 	filter                      filter.LoaderFilter
 	evaluated                   *topdown.EvaluatedRuleTracker
+	ruleProfile                 bool
 }
 
 func (r *Rego) RegoVersion() ast.RegoVersion {
@@ -1517,6 +1520,7 @@ func (r *Rego) Eval(ctx context.Context) (ResultSet, error) {
 		EvalTransaction(r.txn),
 		EvalMetrics(r.metrics),
 		EvalInstrument(r.instrument),
+		EvalRuleProfile(r.ruleProfile),
 		EvalTime(r.time),
 		EvalInterQueryBuiltinCache(r.interQueryBuiltinCache),
 		EvalInterQueryBuiltinValueCache(r.interQueryBuiltinValueCache),
@@ -2323,6 +2327,8 @@ func (r *Rego) eval(ctx context.Context, ectx *EvalContext) (ResultSet, error) {
 	case r.target == targetRego: // continue
 	}
 
+	getProfile := attachRuleProfiler(ectx)
+
 	q := topdown.NewQuery(ectx.compiledQuery.query).
 		WithQueryCompiler(ectx.compiledQuery.compiler).
 		WithCompiler(r.compiler).
@@ -2403,6 +2409,8 @@ func (r *Rego) eval(ctx context.Context, ectx *EvalContext) (ResultSet, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	rs = applyEvalProfile(rs, getProfile())
 
 	if len(rs) == 0 {
 		return nil, nil
