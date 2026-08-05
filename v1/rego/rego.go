@@ -126,13 +126,10 @@ type EvalContext struct {
 	baseCache                   topdown.BaseCache
 	tracing                     tracing.Options
 	externalCancel              topdown.Cancel // Note(philip): If non-nil, the cancellation is handled outside of this package.
-<<<<<<< HEAD
 	requestMetadata             map[string]any
 	responseMetadata            map[string]any
 	evaluated                   *topdown.EvaluatedRuleTracker
-=======
 	ruleProfile                 bool
->>>>>>> cdc2c30365 (rego: add opt-in rule evaluation profiling)
 }
 
 func (e *EvalContext) RawInput() *any {
@@ -711,11 +708,8 @@ type Rego struct {
 	compilerHook                func(*ast.Compiler)
 	evalMode                    *ast.CompilerEvalMode
 	filter                      filter.LoaderFilter
-<<<<<<< HEAD
 	evaluated                   *topdown.EvaluatedRuleTracker
-=======
 	ruleProfile                 bool
->>>>>>> cdc2c30365 (rego: add opt-in rule evaluation profiling)
 }
 
 func (r *Rego) RegoVersion() ast.RegoVersion {
