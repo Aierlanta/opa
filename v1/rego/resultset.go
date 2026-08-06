@@ -26,12 +26,6 @@ func (v Vars) WithoutWildcards() Vars {
 	return n
 }
 
-// Result defines the output of Rego evaluation.
-type Result struct {
-	Expressions []*ExpressionValue `json:"expressions"`
-	Bindings    Vars               `json:"bindings,omitempty"`
-}
-
 func newResult() Result {
 	return Result{
 		Bindings: Vars{},
