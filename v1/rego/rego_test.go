@@ -1696,6 +1696,65 @@ func TestPartialResultWithInput(t *testing.T) {
 	assertEval(t, r2, "[[true]]")
 }
 
+func TestPartialAndPartialResultReconstructTemplateStrings(t *testing.T) {
+	mod := `package test
+p := $"hello {input.name}"
+q if { p == "hello alice" }
+`
+	ctx := t.Context()
+
+	r := New(
+		Query("data.test.p = x"),
+		Module("test.rego", mod),
+		Unknowns([]string{"input"}),
+	)
+
+	pq, err := r.Partial(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pq.Queries) != 1 {
+		t.Fatalf("expected 1 query, got %d: %v", len(pq.Queries), pq.Queries)
+	}
+	exp := ast.MustParseBody(`x = $"hello {input.name}"`)
+	if ast.Compare(pq.Queries[0], exp) != 0 {
+		t.Fatalf("expected:\n\n%v\n\ngot:\n\n%v", exp, pq.Queries[0])
+	}
+	if strings.Contains(pq.Queries[0].String(), "internal.template_string") {
+		t.Fatalf("partial query leaked internal.template_string: %v", pq.Queries[0])
+	}
+
+	// PartialResult recompiles reconstructed residuals; further partial eval
+	// must keep exposing ordinary template-string syntax.
+	r2 := New(
+		Query("data.test.q"),
+		Module("test.rego", mod),
+		Unknowns([]string{"input"}),
+	)
+	pr, err := r2.PartialResult(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Ensure PartialResult was able to recompile reconstructed template strings.
+	r3 := pr.Rego(Input(map[string]any{"name": "alice"}))
+	assertEval(t, r3, "[[true]]")
+
+	r4 := pr.Rego(Unknowns([]string{"input"}))
+	pq2, err := r4.Partial(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pq2.Queries) == 0 {
+		t.Fatal("expected residual queries after PartialResult reuse")
+	}
+	for i, q := range pq2.Queries {
+		if strings.Contains(q.String(), "internal.template_string") {
+			t.Fatalf("reused PartialResult query %d leaked internal.template_string: %v", i, q)
+		}
+	}
+}
+
 func TestPartialResultWithNamespace(t *testing.T) {
 	mod := `
 	package test
