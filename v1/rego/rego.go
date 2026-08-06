@@ -129,6 +129,8 @@ type EvalContext struct {
 	requestMetadata             map[string]any
 	responseMetadata            map[string]any
 	evaluated                   *topdown.EvaluatedRuleTracker
+	ruleProfileEnabled          bool
+	evalProfileState
 }
 
 func (e *EvalContext) RawInput() *any {
@@ -500,6 +502,8 @@ func (pq preparedQuery) newEvalContext(ctx context.Context, options []EvalOption
 		ectx.instrumentation = topdown.NewInstrumentation(ectx.metrics)
 	}
 
+	setupRuleProfile(ectx)
+
 	// Default to an empty "finish" function
 	finishFunc := func(context.Context) {}
 
@@ -707,6 +711,7 @@ type Rego struct {
 	evalMode                    *ast.CompilerEvalMode
 	filter                      filter.LoaderFilter
 	evaluated                   *topdown.EvaluatedRuleTracker
+	ruleProfile                 bool
 }
 
 func (r *Rego) RegoVersion() ast.RegoVersion {
@@ -1521,6 +1526,7 @@ func (r *Rego) Eval(ctx context.Context) (ResultSet, error) {
 		EvalInterQueryBuiltinCache(r.interQueryBuiltinCache),
 		EvalInterQueryBuiltinValueCache(r.interQueryBuiltinValueCache),
 		EvalSeed(r.seed),
+		EvalRuleProfile(r.ruleProfile),
 	}
 
 	if r.ndBuiltinCache != nil {
@@ -2404,6 +2410,8 @@ func (r *Rego) eval(ctx context.Context, ectx *EvalContext) (ResultSet, error) {
 		return nil, err
 	}
 
+	rs = attachRuleProfile(rs, ectx)
+
 	if len(rs) == 0 {
 		return nil, nil
 	}
@@ -2467,6 +2475,8 @@ func (r *Rego) valueToQueryResult(res ast.Value, ectx *EvalContext) (ResultSet, 
 		rs = append(rs, result)
 		return nil
 	})
+
+	rs = attachRuleProfile(rs, ectx)
 
 	return rs, err
 }
