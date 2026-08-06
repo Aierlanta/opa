@@ -12,10 +12,17 @@ func appendRuleProfileEvalOpt(opts []EvalOption, _ *Rego) []EvalOption {
 	return opts
 }
 
-func installRuleProfiler(q *topdown.Query, _ *EvalContext) *topdown.Query {
+func installRuleProfiler(q *topdown.Query, ectx *EvalContext) *topdown.Query {
+	if ectx != nil {
+		// Keep the EvalContext field referenced in non-profile builds.
+		ectx.ruleProfiler = nil
+	}
 	return q
 }
 
-func attachEvalProfiles(rs ResultSet, _ *EvalContext) ResultSet {
+func attachEvalProfiles(rs ResultSet, ectx *EvalContext) ResultSet {
+	if ectx != nil && ectx.ruleProfiler != nil {
+		return rs
+	}
 	return rs
 }

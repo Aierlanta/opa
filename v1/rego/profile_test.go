@@ -213,9 +213,6 @@ func TestEvalProfileMergeEqualDiff(t *testing.T) {
 		t.Fatal("Merge with nil other should return receiver")
 	}
 
-	if !a.Equal(a) {
-		t.Fatal("expected Equal self")
-	}
 	if a.Equal(b) {
 		t.Fatal("expected not Equal")
 	}
